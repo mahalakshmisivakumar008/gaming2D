@@ -7,16 +7,16 @@ const CONFIG = {
   WIDTH: 1280,
   HEIGHT: 720,
 
-  // Track geometry (stadium / rounded rectangle loop with generous width)
+  // Track geometry (stadium / rounded rectangle loop with consistent narrow width)
   TRACK: {
     CENTER_X: 640,
     CENTER_Y: 360,
-    STRAIGHT_HALF_LEN: 260,
-    OUTER_RADIUS: 270,
-    INNER_RADIUS: 130,
-    CURB_WIDTH: 14,
+    STRAIGHT_HALF_LEN: 280,
+    OUTER_RADIUS: 244,
+    INNER_RADIUS: 160, // Consistent 84px road width (kart is 26px wide)
+    CURB_WIDTH: 10,
     START_X: 640,
-    START_Y: 560, // Bottom straight
+    START_Y: 562, // Centered on bottom straight: 360 + (244 + 160) / 2
   },
 
   // Player kart physics
@@ -43,13 +43,15 @@ const CONFIG = {
   },
 
   COLORS: {
-    BG_GRASS: '#1b3b2f',
-    BG_GRASS_ALT: '#173328',
+    BG_GRASS: '#2f6e3f',
+    BG_GRASS_ALT: '#286037',
+    BG_GRASS_INFIELD: '#347845',
     ASPHALT: '#2b303a',
-    ASPHALT_EDGE: '#1f232b',
+    ASPHALT_EDGE: '#1b1f26',
+    LANE_EDGE: 'rgba(248, 250, 252, 0.78)',
     CURB_A: '#e63946',
     CURB_B: '#f1faee',
-    CENTER_LINE: 'rgba(241, 250, 238, 0.38)',
+    CENTER_LINE: 'rgba(255, 255, 255, 0.55)',
     START_A: '#f8fafc',
     START_B: '#111827',
     PLAYER_BODY: '#00d4ff',
@@ -132,7 +134,7 @@ class InputManager {
 }
 
 // ============================================================
-// 3. Track
+// 3. Track & Environment Scenery
 // ============================================================
 class Track {
   constructor() {
@@ -143,6 +145,81 @@ class Track {
     this.outerR = t.OUTER_RADIUS;
     this.innerR = t.INNER_RADIUS;
     this.curbW = t.CURB_WIDTH;
+    this.roadWidth = this.outerR - this.innerR;
+
+    this.trees = [];
+    this.bushes = [];
+    this.flowers = [];
+    this._generateScenery();
+  }
+
+  // Deterministic pseudo-random helper so scenery is consistent every load
+  _seeded(seed) {
+    let s = seed % 2147483647;
+    if (s <= 0) s += 2147483646;
+    return () => {
+      s = (s * 16807) % 2147483647;
+      return (s - 1) / 2147483646;
+    };
+  }
+
+  _generateScenery() {
+    const rand = this._seeded(4207);
+
+    // Outer & infield trees placed safely clear of the road and curbs
+    const candidateCount = 120;
+    for (let i = 0; i < candidateCount; i++) {
+      const x = 40 + rand() * (CONFIG.WIDTH - 80);
+      const y = 36 + rand() * (CONFIG.HEIGHT - 72);
+      const d = this.distanceFromCenterline(x, y);
+      const isOuter = d > this.outerR + 48;
+      const isInfield = d < this.innerR - 46;
+      if (!isOuter && !isInfield) continue;
+
+      // Avoid the top grandstand area
+      if (y < 98 && x > 440 && x < 840) continue;
+      // Avoid the infield pond
+      if (Math.hypot(x - 640, y - 360) < 76) continue;
+
+      // Minimum spacing between trees
+      const tooClose = this.trees.some((tr) => Math.hypot(tr.x - x, tr.y - y) < 54);
+      if (tooClose) continue;
+
+      this.trees.push({
+        x,
+        y,
+        r: 18 + rand() * 14,
+        shade: rand(),
+        type: rand() > 0.35 ? 'round' : 'pine',
+      });
+    }
+
+    // Small decorative bushes
+    for (let i = 0; i < 42; i++) {
+      const x = 30 + rand() * (CONFIG.WIDTH - 60);
+      const y = 30 + rand() * (CONFIG.HEIGHT - 60);
+      const d = this.distanceFromCenterline(x, y);
+      if (d > this.innerR - 30 && d < this.outerR + 30) continue;
+      if (Math.hypot(x - 640, y - 360) < 62) continue;
+      if (y < 92 && x > 450 && x < 830) continue;
+      this.bushes.push({ x, y, r: 6 + rand() * 6 });
+    }
+
+    // Wildflower speckles on the grass
+    const flowerColors = ['#fef08a', '#f9a8d4', '#e0f2fe', '#fdba74'];
+    for (let i = 0; i < 55; i++) {
+      const x = 24 + rand() * (CONFIG.WIDTH - 48);
+      const y = 24 + rand() * (CONFIG.HEIGHT - 48);
+      const d = this.distanceFromCenterline(x, y);
+      if (d > this.innerR - 20 && d < this.outerR + 20) continue;
+      if (Math.hypot(x - 640, y - 360) < 58) continue;
+      this.flowers.push({
+        x,
+        y,
+        r: 2.2 + rand() * 1.4,
+        color: flowerColors[Math.floor(rand() * flowerColors.length)],
+      });
+    }
   }
 
   distanceFromCenterline(x, y) {
@@ -172,10 +249,148 @@ class Track {
     ctx.closePath();
   }
 
+  _drawPond(ctx) {
+    ctx.save();
+    ctx.translate(640, 360);
+    // Sandy rim
+    ctx.fillStyle = '#d6c38d';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 56, 38, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+    // Water body
+    ctx.fillStyle = '#2b8cbe';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 48, 31, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+    // Soft highlight
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(-14, -9, 18, 8, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawGrandstand(ctx) {
+    const x = 470;
+    const y = 26;
+    const w = 340;
+    const h = 48;
+
+    ctx.save();
+    // Shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.beginPath();
+    ctx.roundRect(x + 4, y + 6, w, h, 8);
+    ctx.fill();
+
+    // Base stand
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 8);
+    ctx.fill();
+
+    // Tiered seating stripes
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(x + 10, y + 8, w - 20, 8);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(x + 10, y + 20, w - 20, 8);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(x + 10, y + 32, w - 20, 8);
+
+    // Colorful spectator dots
+    const colors = ['#ef4444', '#facc15', '#38bdf8', '#f8fafc', '#4ade80'];
+    for (let i = 0; i < 28; i++) {
+      ctx.fillStyle = colors[i % colors.length];
+      const sx = x + 20 + i * 11;
+      const sy = y + 12 + (i % 3) * 12;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Accent roof trim
+    ctx.fillStyle = '#0ea5e9';
+    ctx.fillRect(x, y, w, 5);
+    ctx.restore();
+  }
+
+  _drawTireBarriers(ctx) {
+    const corners = [
+      { cx: this.cx - this.halfLen, cy: this.cy, aStart: Math.PI * 0.65, aEnd: Math.PI * 1.35 },
+      { cx: this.cx + this.halfLen, cy: this.cy, aStart: -Math.PI * 0.35, aEnd: Math.PI * 0.35 },
+    ];
+    const r = this.outerR + 24;
+    for (const corner of corners) {
+      const steps = 9;
+      for (let i = 0; i <= steps; i++) {
+        const a = corner.aStart + ((corner.aEnd - corner.aStart) * i) / steps;
+        const tx = corner.cx + Math.cos(a) * r;
+        const ty = corner.cy + Math.sin(a) * r;
+        ctx.fillStyle = i % 2 === 0 ? '#e63946' : '#f1faee';
+        ctx.beginPath();
+        ctx.arc(tx, ty, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.arc(tx, ty, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  _drawTree(ctx, tree) {
+    ctx.save();
+    ctx.translate(tree.x, tree.y);
+
+    // Soft ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(5, 7, tree.r * 0.95, tree.r * 0.85, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (tree.type === 'pine') {
+      // Starry layered pine silhouette
+      ctx.fillStyle = '#14532d';
+      ctx.beginPath();
+      ctx.arc(0, 0, tree.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#166534';
+      ctx.beginPath();
+      ctx.arc(-2, -2, tree.r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.arc(-3, -3, tree.r * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Lush deciduous canopy
+      const base = tree.shade > 0.5 ? '#15803d' : '#166534';
+      const mid = tree.shade > 0.5 ? '#22c55e' : '#16a34a';
+      const hi = '#4ade80';
+
+      ctx.fillStyle = base;
+      ctx.beginPath();
+      ctx.arc(0, 0, tree.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = mid;
+      ctx.beginPath();
+      ctx.arc(-tree.r * 0.18, -tree.r * 0.18, tree.r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = hi;
+      ctx.beginPath();
+      ctx.arc(-tree.r * 0.28, -tree.r * 0.28, tree.r * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
   draw(ctx) {
     const c = CONFIG.COLORS;
 
-    // 1. Background grass stripes
+    // 1. Background lush green grass with lawn stripes
     ctx.fillStyle = c.BG_GRASS;
     ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
     ctx.fillStyle = c.BG_GRASS_ALT;
@@ -183,28 +398,31 @@ class Track {
       ctx.fillRect(x, 0, 32, CONFIG.HEIGHT);
     }
 
-    // 2. Outer curb
+    // 2. Wildflowers & bushes
+    for (const f of this.flowers) {
+      ctx.fillStyle = f.color;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const b of this.bushes) {
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.beginPath();
+      ctx.arc(b.x + 2, b.y + 3, b.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.arc(b.x - b.r * 0.25, b.y - b.r * 0.25, b.r * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Outer curb
     ctx.save();
     this.traceStadium(ctx, this.outerR + this.curbW * 0.5);
-    ctx.strokeStyle = c.CURB_B;
-    ctx.lineWidth = this.curbW;
-    ctx.stroke();
-    ctx.setLineDash([28, 28]);
-    ctx.strokeStyle = c.CURB_A;
-    ctx.stroke();
-    ctx.restore();
-
-    // 3. Asphalt road surface
-    this.traceStadium(ctx, this.outerR);
-    ctx.fillStyle = c.ASPHALT;
-    ctx.fill();
-    ctx.strokeStyle = c.ASPHALT_EDGE;
-    ctx.lineWidth = 4;
-    ctx.stroke();
-
-    // 4. Inner curb
-    ctx.save();
-    this.traceStadium(ctx, this.innerR - this.curbW * 0.5);
     ctx.strokeStyle = c.CURB_B;
     ctx.lineWidth = this.curbW;
     ctx.stroke();
@@ -213,37 +431,84 @@ class Track {
     ctx.stroke();
     ctx.restore();
 
-    // 5. Inner grass island
-    this.traceStadium(ctx, this.innerR);
-    ctx.fillStyle = c.BG_GRASS;
+    // 4. Narrow asphalt road surface
+    this.traceStadium(ctx, this.outerR);
+    ctx.fillStyle = c.ASPHALT;
     ctx.fill();
     ctx.strokeStyle = c.ASPHALT_EDGE;
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 3;
     ctx.stroke();
 
-    // 6. Center dashed racing line
+    // 5. Inner curb
     ctx.save();
-    const midR = (this.outerR + this.innerR) / 2;
-    this.traceStadium(ctx, midR);
-    ctx.setLineDash([24, 24]);
-    ctx.strokeStyle = c.CENTER_LINE;
-    ctx.lineWidth = 3;
+    this.traceStadium(ctx, this.innerR - this.curbW * 0.5);
+    ctx.strokeStyle = c.CURB_B;
+    ctx.lineWidth = this.curbW;
+    ctx.stroke();
+    ctx.setLineDash([20, 20]);
+    ctx.strokeStyle = c.CURB_A;
     ctx.stroke();
     ctx.restore();
 
-    // 7. Start / Finish checkered line
+    // 6. Inner grass island with slightly brighter infield tone
+    this.traceStadium(ctx, this.innerR);
+    ctx.fillStyle = c.BG_GRASS_INFIELD;
+    ctx.fill();
+    ctx.strokeStyle = c.ASPHALT_EDGE;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // 7. White shoulder edge lines for clear narrow-road definition
+    ctx.save();
+    ctx.strokeStyle = c.LANE_EDGE;
+    ctx.lineWidth = 2.5;
+    this.traceStadium(ctx, this.outerR - 6);
+    ctx.stroke();
+    this.traceStadium(ctx, this.innerR + 6);
+    ctx.stroke();
+    ctx.restore();
+
+    // 8. Center dashed racing line
+    ctx.save();
+    const midR = (this.outerR + this.innerR) / 2;
+    this.traceStadium(ctx, midR);
+    ctx.setLineDash([18, 18]);
+    ctx.strokeStyle = c.CENTER_LINE;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+
+    // 9. Start / Finish checkered line & starting box
     const startX = CONFIG.TRACK.START_X;
     const topY = this.cy + this.innerR;
-    const roadH = this.outerR - this.innerR;
-    const rows = 10;
+    const rows = 8;
     const cols = 2;
-    const cellW = 14;
-    const cellH = roadH / rows;
+    const cellW = 11;
+    const cellH = this.roadWidth / rows;
     for (let r = 0; r < rows; r++) {
       for (let col = 0; col < cols; col++) {
         ctx.fillStyle = (r + col) % 2 === 0 ? c.START_A : c.START_B;
         ctx.fillRect(startX - cellW + col * cellW, topY + r * cellH, cellW, cellH);
       }
+    }
+    // Painted starting grid box behind the line
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(startX - 58, CONFIG.TRACK.START_Y - 18);
+    ctx.lineTo(startX - 18, CONFIG.TRACK.START_Y - 18);
+    ctx.lineTo(startX - 18, CONFIG.TRACK.START_Y + 18);
+    ctx.lineTo(startX - 58, CONFIG.TRACK.START_Y + 18);
+    ctx.stroke();
+    ctx.restore();
+
+    // 10. Decorative scenery
+    this._drawPond(ctx);
+    this._drawGrandstand(ctx);
+    this._drawTireBarriers(ctx);
+    for (const tree of this.trees) {
+      this._drawTree(ctx, tree);
     }
   }
 }
@@ -414,14 +679,22 @@ class PlayerKart {
 }
 
 // ============================================================
-// 5. Renderer
+// 5. Renderer (Responsive HiDPI Scaling)
 // ============================================================
 class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
-    this.canvas.width = CONFIG.WIDTH;
-    this.canvas.height = CONFIG.HEIGHT;
+    this.resize();
+    this._onResize = () => this.resize();
+    window.addEventListener('resize', this._onResize);
+  }
+
+  resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.canvas.width = CONFIG.WIDTH * dpr;
+    this.canvas.height = CONFIG.HEIGHT * dpr;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   render(track, player, worldTimeScale) {
