@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Time Freeze Kart — 2D Racing</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <div class="canvas-wrapper">
+      <canvas id="gameCanvas" aria-label="Time Freeze Kart Game Canvas"></canvas>
+
+      <!-- Minimal HUD (visible while playing) -->
+      <div id="hud" class="hud hidden">
+        <div class="hud-card speed-card">
+          <span class="hud-label">SPEED</span>
+          <span class="hud-value"><strong id="speedValue">0</strong> <small>KM/H</small></span>
+        </div>
+
+        <div class="hud-card freeze-card">
+          <div class="freeze-header">
+            <span class="hud-label">TIME FREEZE</span>
+            <span id="freezeStatus" class="freeze-badge">READY</span>
+          </div>
+          <div class="energy-bar">
+            <div id="freezeFill" class="energy-fill" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <div class="hud-card surface-card">
+          <span class="hud-label">SURFACE</span>
+          <span id="surfaceValue" class="hud-value surface-ok">TRACK</span>
+        </div>
+      </div>
+
+      <!-- Initial Title / Start Screen -->
+      <div id="startOverlay" class="overlay">
+        <div class="overlay-card">
+          <div class="eyebrow">PHASE 1 • CORE ENGINE</div>
+          <h1 class="title">TIME FREEZE <span>KART</span></h1>
+          <p class="subtitle">
+            Hit the track, feel the drift, and bend time with your Chrono-Boost.
+          </p>
+
+          <button id="startBtn" class="btn-primary" type="button">START RACE</button>
+
+          <div class="controls-grid">
+            <div class="control-item"><kbd>W</kbd>/<kbd>↑</kbd> Accelerate</div>
+            <div class="control-item"><kbd>S</kbd>/<kbd>↓</kbd> Brake / Reverse</div>
+            <div class="control-item"><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd> Steer</div>
+            <div class="control-item"><kbd>SPACE</kbd> Time Freeze</div>
+            <div class="control-item"><kbd>R</kbd> Reset Kart</div>
+            <div class="control-item"><kbd>P</kbd> Pause</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pauseOverlay" class="overlay hidden">
+        <div class="overlay-card compact">
+          <h2 class="title small">PAUSED</h2>
+          <button id="resumeBtn" class="btn-primary" type="button">RESUME</button>
+          <button id="resetBtn" class="btn-secondary" type="button">RESET KART</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
